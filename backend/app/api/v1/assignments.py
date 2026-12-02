@@ -7,16 +7,6 @@ from app.services.assignment import AssignmentService
 
 router = APIRouter(prefix="/assignments", tags=["assignments"])
 
-def _to_assignment_summary(assignment) -> AssignmentSummaryResponse:
-    return AssignmentSummaryResponse(
-        id=assignment.id,
-        project_name=assignment.project_video.project.name,
-        user_name=assignment.user.name,
-        video_label=assignment.project_video.video.label,
-        created_at=assignment.created_at,
-        status=assignment.status,
-    )
-
 
 @router.get("", response_model=list[AssignmentSummaryResponse], status_code=200)
 def get_user_assignments(
@@ -27,7 +17,8 @@ def get_user_assignments(
         assignments = assignment_service.list_user_assignments_in_project(project_id)
     else:
         assignments = assignment_service.list_user_assignments()
-    return [AssignmentSummaryResponse.model_validate(_to_assignment_summary(a)) for a in assignments]
+    is_admin = assignment_service.ctx.is_admin
+    return [AssignmentSummaryResponse.from_assignment(a, include_video_label=is_admin) for a in assignments]
 
 @router.get("/{assignment_id}", response_model=AssignmentResponse, status_code=200)
 def get_assignment(

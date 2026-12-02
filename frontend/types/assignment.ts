@@ -10,7 +10,7 @@ export interface AssignmentSummary {
   id: string;
   projectName: string;
   userName: string;
-  videoLabel: string;
+  videoLabel?: string; // admin-only; omitted for annotators
   status: string;
   createdAt: string;
 }

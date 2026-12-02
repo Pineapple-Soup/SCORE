@@ -9,7 +9,7 @@ from typing import BinaryIO, Dict, List, Optional, cast
 from app.core.config import settings
 from app.core.context import ServiceContext
 from app.core.exceptions import ForbiddenError, ProcessingError, VideoNotFoundError
-from app.database.models import Video
+from app.database.models import Assignment, ProjectVideo, Video
 from app.services.gcs import GCSService
 # from app.services.preprocess import PreprocessService
 
@@ -73,7 +73,24 @@ class VideoService:
             })
         return video_list
 
+    def _require_assigned(self, video_id: str) -> None:
+        """Verify the user is an admin or has an assignment for this video."""
+        if self.ctx.is_admin:
+            return
+        assigned = (
+            self.db.query(Assignment.id)
+            .join(ProjectVideo, Assignment.project_video_id == ProjectVideo.id)
+            .filter(
+                ProjectVideo.video_id == video_id,
+                Assignment.user_id == self.ctx.user_id,
+            )
+            .first()
+        )
+        if not assigned:
+            raise ForbiddenError("You are not assigned to this video")
+
     def get(self, video_id: str) -> Video:
+        self._require_admin()
         video = self.db.query(Video).filter(Video.id == video_id).first()
         if not video:
             raise VideoNotFoundError(video_id)
@@ -93,6 +110,7 @@ class VideoService:
         self.db.commit()
 
     def get_signed_url(self, video_id: str) -> str:
+        self._require_assigned(video_id)
         video = self.db.query(Video).filter(Video.id == video_id).first()
         if not video:
             raise VideoNotFoundError(video_id)
