@@ -127,9 +127,21 @@ class AssignmentSummaryResponse(BaseResponse):
     id: str
     project_name: str
     user_name: str
-    video_label: str
+    # Admin-only. Omitted for annotators so the video's identity stays blinded.
+    video_label: Optional[str] = None
     created_at: Optional[datetime] = None
     status: VideoStatusEnum = VideoStatusEnum.NOT_STARTED
+
+    @classmethod
+    def from_assignment(cls, assignment, include_video_label: bool) -> "AssignmentSummaryResponse":
+        return cls(
+            id=assignment.id,
+            project_name=assignment.project_video.project.name,
+            user_name=assignment.user.name,
+            video_label=assignment.project_video.video.label if include_video_label else None,
+            created_at=assignment.created_at,
+            status=assignment.status,
+        )
 
 
 # ProjectMember

@@ -20,16 +20,6 @@ from app.services.project import ProjectService
 
 router = APIRouter(prefix="/projects", tags=["projects"])
 
-def _to_assignment_summary(assignment) -> AssignmentSummaryResponse:
-    return AssignmentSummaryResponse(
-        id=assignment.id,
-        project_name=assignment.project_video.project.name,
-        user_name=assignment.user.name,
-        video_label=assignment.project_video.video.label,
-        created_at=assignment.created_at,
-        status=assignment.status,
-    )
-
 @router.post("", response_model=ProjectResponse, status_code=201)
 def create_project(
     payload: ProjectRequest,
@@ -61,7 +51,22 @@ def list_projects(
     Returns a list of projects.
     """
     projects = project_service.get_projects()
-    return [ProjectResponse.model_validate(p) for p in projects]
+    if project_service.ctx.is_admin:
+        return [ProjectResponse.model_validate(p) for p in projects]
+
+    # Annotators get project metadata only: no member identities and no linked
+    # videos, whose labels and storage paths would unblind the assignment.
+    return [
+        ProjectResponse(
+            id=str(p.id),
+            name=str(p.name),
+            description=p.description,
+            annotators_per_video=p.annotators_per_video,
+            behaviors=p.behaviors,
+            created_at=p.created_at,
+        )
+        for p in projects
+    ]
 
 @router.get("/{project_id}", response_model=ProjectResponse, status_code=200)
 def get_project(
@@ -226,7 +231,8 @@ def get_my_project_assignments(
     Returns a list of assignments for the user in the specified project.
     """
     assignments = project_assignment_service.list_my_project_assignments()
-    return [AssignmentSummaryResponse.model_validate(_to_assignment_summary(a)) for a in assignments]
+    is_admin = project_assignment_service.ctx.is_admin
+    return [AssignmentSummaryResponse.from_assignment(a, include_video_label=is_admin) for a in assignments]
 
 @router.get("/{project_id}/assignments", response_model=list[AssignmentSummaryResponse], status_code=200)
 def get_all_project_assignments(
@@ -240,7 +246,7 @@ def get_all_project_assignments(
     Returns a list of all assignments for the specified project.
     """
     assignments = project_assignment_service.list_project_assignments()
-    return [AssignmentSummaryResponse.model_validate(_to_assignment_summary(a)) for a in assignments]
+    return [AssignmentSummaryResponse.from_assignment(a, include_video_label=True) for a in assignments]
 
 @router.post("/{project_id}/assignments", response_model=list[AssignmentResponse],status_code=201)
 def create_project_assignments(
